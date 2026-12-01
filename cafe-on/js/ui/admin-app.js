@@ -583,17 +583,17 @@ function bindEvents() {
       const now = fsMod.serverTimestamp();
 
       batch.set(fsMod.doc(db, `stores/${STORE_ID}/settings/main`), seed.settings, { merge: true });
-      for (const [id, cat] of Object.entries(seed.categories)) {
+      for (const [id, { id: _cid, ...cat }] of Object.entries(seed.categories)) {
         batch.set(fsMod.doc(db, `stores/${STORE_ID}/categories/${id}`), cat, { merge: true });
       }
-      for (const [id, menu] of Object.entries(seed.menus)) {
+      for (const [id, { id: _mid, imageId: _img, ...menu }] of Object.entries(seed.menus)) {
         batch.set(fsMod.doc(db, `stores/${STORE_ID}/menus/${id}`), menu, { merge: true });
       }
-      for (const [id, tbl] of Object.entries(seed.tables)) {
+      for (const [id, { id: _tid, ...tbl }] of Object.entries(seed.tables)) {
         batch.set(fsMod.doc(db, `stores/${STORE_ID}/tables/${id}`), { ...tbl, updatedAt: now }, { merge: true });
         batch.set(fsMod.doc(db, `stores/${STORE_ID}/tableNumbers/${tbl.number}`), { tableId: id }, { merge: true });
       }
-      for (const [id, sess] of Object.entries(seed.sessions)) {
+      for (const [id, { id: _sid, ...sess }] of Object.entries(seed.sessions)) {
         batch.set(fsMod.doc(db, `stores/${STORE_ID}/sessions/${id}`), { ...sess, openedAt: now }, { merge: true });
       }
       await batch.commit();
