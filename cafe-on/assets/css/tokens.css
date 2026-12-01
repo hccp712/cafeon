@@ -1,0 +1,59 @@
+/* CAFE ON Design Tokens */
+:root {
+  /* Palette (PRD Section 9) */
+  --color-bg: #FAF6EF;          /* Warm Ivory */
+  --color-surface: #FFFFFF;     /* Crisp Card Surface */
+  --color-surface-alt: #F3ECE1; /* Soft Cream Surface */
+  --color-beige: #E8D8C3;       /* Warm Beige Border/Pill */
+  --color-brown: #6B4532;       /* Roasted Brown Primary */
+  --color-brown-dark: #4F3223;
+  --color-green: #304D3C;       /* Deep Forest Green CTA */
+  --color-green-dark: #233A2C;
+  --color-text: #231915;        /* High-contrast Espresso */
+  --color-text-muted: #6E584B;  /* Muted Cocoa */
+  --color-border: #DFCEB8;
+  --color-focus: #D97706;
+
+  /* Semantic Status Colors */
+  --status-received-bg: #FEF3C7;
+  --status-received-fg: #92400E;
+  --status-preparing-bg: #DBEAFE;
+  --status-preparing-fg: #1E40AF;
+  --status-ready-bg: #DCFCE7;
+  --status-ready-fg: #166534;
+  --status-cancelled-bg: #FEE2E2;
+  --status-cancelled-fg: #991B1B;
+  --status-unpaid-bg: #FFEDD5;
+  --status-unpaid-fg: #9A3412;
+  --status-paid-bg: #DCFCE7;
+  --status-paid-fg: #166534;
+  --status-refunded-bg: #F3F4F6;
+  --status-refunded-fg: #374151;
+
+  /* Typography */
+  --font-sans: "Pretendard Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --text-sm: 0.9375rem;   /* 15px */
+  --text-body: 1.125rem;  /* 18px (PRD senior-friendly) */
+  --text-lg: 1.25rem;     /* 20px (prices & primary buttons) */
+  --text-xl: 1.5rem;      /* 24px */
+  --text-2xl: 1.875rem;   /* 30px */
+
+  /* Spacing & Sizing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --touch-min: 48px;      /* Minimum 48x48 CSS px touch target */
+  --shadow-sm: 0 2px 8px rgba(35, 25, 21, 0.06);
+  --shadow-md: 0 8px 24px rgba(35, 25, 21, 0.10);
+  --shadow-lg: 0 16px 40px rgba(35, 25, 21, 0.16);
+}

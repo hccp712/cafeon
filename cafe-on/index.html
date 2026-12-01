@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>카페온 (CAFE ON) — 테이블 주문</title>
+  <link rel="stylesheet" href="./assets/css/reset.css" />
+  <link rel="stylesheet" href="./assets/css/tokens.css" />
+  <link rel="stylesheet" href="./assets/css/layout.css" />
+  <link rel="stylesheet" href="./assets/css/components.css" />
+  <link rel="stylesheet" href="./assets/css/order.css" />
+</head>
+<body>
+  <div id="mode-banner" class="mode-banner hidden">
+    <span>로컬 데모 모드로 실행 중입니다 (테이블 01~10 · 메뉴 20종 기본 제공).</span>
+    <a href="./admin.html" target="_blank" rel="noopener">관리자 화면 열기</a>
+  </div>
+
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <img id="store-logo" class="brand-logo" src="./assets/images/default-menu.svg" alt="매장 로고" />
+        <div>
+          <h1 id="store-name" class="brand-title">카페온 (CAFE ON)</h1>
+          <p id="store-hours" class="brand-sub">영업시간 확인 중...</p>
+        </div>
+      </div>
+
+      <div id="table-badge" class="table-badge" aria-live="polite">테이블 확인 중</div>
+
+      <nav class="customer-tabs" aria-label="주문 화면 이동">
+        <button type="button" class="tab-btn active" data-view="menu">메뉴</button>
+        <button type="button" class="tab-btn" data-view="cart">
+          장바구니 <span id="nav-cart-count">(0)</span>
+        </button>
+        <button type="button" class="tab-btn" data-view="status">주문 현황</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="padding-block: var(--space-5); padding-bottom: 110px;">
+    <!-- Unbound Device / Closed / Error State -->
+    <section id="view-unbound" class="state-box hidden" aria-live="polite">
+      <h3>테이블 연결이 필요합니다</h3>
+      <p style="margin-bottom: var(--space-4);">카운터 관리자에게 아래 기기 식별번호(UID)를 전달하여 테이블을 연결해 주세요.</p>
+      <p style="font-size: var(--text-xl); font-weight: 800; color: var(--color-brown); word-break: break-all;">
+        기기 UID: <span id="unbound-device-uid">-</span>
+      </p>
+    </section>
+
+    <!-- S01: Menu View -->
+    <section id="view-menu" aria-label="메뉴 목록">
+      <div id="order-closed-notice" class="card hidden" style="padding: var(--space-4); margin-bottom: var(--space-4); border-color: var(--status-received-fg); background: var(--status-received-bg);">
+        <strong id="order-closed-reason">현재 주문 접수가 일시 중지되었습니다.</strong>
+      </div>
+      <div id="category-bar" class="category-bar" role="tablist" aria-label="메뉴 카테고리"></div>
+      <div id="menu-grid" class="grid-menu"></div>
+    </section>
+
+    <!-- S03: Cart View -->
+    <section id="view-cart" class="hidden" aria-label="장바구니">
+      <div class="card">
+        <div class="card-body">
+          <h2 style="font-size: var(--text-xl); font-weight: 800; margin-bottom: var(--space-4);">장바구니</h2>
+          <div id="cart-list"></div>
+          <div id="cart-summary" class="hidden" style="margin-top: var(--space-5); padding-top: var(--space-4); border-top: 2px solid var(--color-beige);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
+              <span style="font-size: var(--text-xl); font-weight: 700;">총 결제 예정 금액</span>
+              <span id="cart-total-amount" class="price-num" style="font-size: var(--text-2xl); color: var(--color-brown);">0원</span>
+            </div>
+            <div style="display: flex; gap: var(--space-3); flex-wrap: wrap;">
+              <button type="button" id="btn-back-to-menu" class="btn btn-outline">메뉴 더 담기</button>
+              <button type="button" id="btn-submit-order" class="btn btn-primary" style="flex: 1;">주문 확정하기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S04: Order Status View -->
+    <section id="view-status" class="hidden" aria-label="주문 현황">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: var(--space-3);">
+        <h2 style="font-size: var(--text-xl); font-weight: 800;">현재 테이블 주문 현황</h2>
+        <button type="button" id="btn-add-more-order" class="btn btn-primary">추가 주문하기</button>
+      </div>
+      <div id="status-list"></div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Cart Bar (Menu View) -->
+  <div id="sticky-cart-bar" class="sticky-cart-bar hidden">
+    <div class="sticky-cart-inner">
+      <div>
+        <strong id="sticky-cart-summary" style="font-size: var(--text-lg);">0개 품목 · 0원</strong>
+      </div>
+      <button type="button" id="btn-sticky-open-cart" class="btn btn-secondary">장바구니 보기</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/ui/order-app.js"></script>
+</body>
+</html>

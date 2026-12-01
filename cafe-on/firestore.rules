@@ -1,0 +1,552 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // All documents live under stores/{storeId}.
+    //
+    // 1. stores/{storeId}/settings/main
+    //    - name: string (required, 1..60 chars)
+    //    - logoImageId: string (optional, 0..128 chars)
+    //    - openingTime: string (required, HH:mm 24h format)
+    //    - closingTime: string (required, HH:mm 24h format)
+    //    - orderEnabled: bool (required)
+    //    - soundEnabled: bool (required)
+    //    - timezone: string (required, 'Asia/Seoul')
+    //
+    // 2. stores/{storeId}/admins/{uid}
+    //    - active: bool (required)
+    //    - createdAt: timestamp (required)
+    //    * Console-managed only; no client writes allowed.
+    //
+    // 3. stores/{storeId}/devices/{uid}
+    //    - tableId: string (required, 1..64 chars)
+    //    - active: bool (required)
+    //    - updatedAt: timestamp (required)
+    //
+    // 4. stores/{storeId}/tables/{tableId}
+    //    - number: string (required, 1..20 chars)
+    //    - active: bool (required)
+    //    - currentSessionId: string (required, 0..128 chars)
+    //    - updatedAt: timestamp (required)
+    //
+    // 5. stores/{storeId}/tableNumbers/{number}
+    //    - tableId: string (required, 1..64 chars)
+    //
+    // 6. stores/{storeId}/sessions/{sessionId}
+    //    - tableId: string (required, 1..64 chars, immutable)
+    //    - status: string (required, 'open' | 'closed')
+    //    - openedAt: timestamp (required, immutable)
+    //    - closedAt: timestamp (optional)
+    //    - revision: int (required, >= 0)
+    //
+    // 7. stores/{storeId}/categories/{id}
+    //    - name: string (required, 1..40 chars)
+    //    - sortOrder: int (required, 0..10000)
+    //    - active: bool (required)
+    //
+    // 8. stores/{storeId}/menus/{id}
+    //    - categoryId: string (required, 1..64 chars)
+    //    - name: string (required, 1..60 chars)
+    //    - description: string (optional, 0..300 chars)
+    //    - basePrice: int (required, 0..10000000)
+    //    - imageId: string (optional, 0..128 chars)
+    //    - active: bool (required)
+    //    - soldOut: bool (required)
+    //    - optionGroups: list or map (required, size <= 4)
+    //    - version: int (required, >= 1)
+    //    - sortOrder: int (required, 0..10000)
+    //
+    // 9. stores/{storeId}/images/{id}
+    //    - mimeType: string (required, allowed image MIME types)
+    //    - dataBase64: string (required, 1..150000 chars)
+    //    - byteSize: int (required, 1..102400)
+    //    - driveFileId: string (optional, 0..256 chars)
+    //    - updatedAt: timestamp (required)
+    //
+    // 10. stores/{storeId}/sessions/{sid}/orders/{oid}
+    //     - deviceUid: string (required, 1..128 chars, immutable)
+    //     - tableId: string (required, 1..64 chars, immutable)
+    //     - createdAt: timestamp (required, immutable)
+    //     - status: string (required, 'received' | 'preparing' | 'ready' | 'cancelled')
+    //     - paymentStatus: string (required, 'unpaid' | 'paid' | 'refunded')
+    //     - paidAt: timestamp (optional)
+    //     - cancelledAt: timestamp (optional)
+    //     - cancelReason: string (optional, 0..200 chars)
+    //     - lineCount: int (required, 1..5, immutable)
+    //     - updatedAt: timestamp (required)
+    //
+    // 11. stores/{storeId}/sessions/{sid}/orders/{oid}/items/{itemId}
+    //     - menuId: string (required, 1..64 chars, immutable)
+    //     - menuVersion: int (required, >= 1, immutable)
+    //     - nameSnapshot: string (required, 1..60 chars, immutable)
+    //     - basePrice: int (required, 0..10000000, immutable)
+    //     - optionSnapshot: map (required, size <= 4, immutable)
+    //     - optionExtra: int (required, 0..1000000, immutable)
+    //     - quantity: int (required, 1..20, immutable)
+    //     - lineTotal: int (required, 0..220000000, immutable)
+    //     - createdAt: timestamp (required, immutable)
+    //
+    // 12. stores/{storeId}/audit/{id}
+    //     - actorUid: string (required, 1..128 chars, == request.auth.uid)
+    //     - action: string (required, 1..64 chars)
+    //     - targetPath: string (required, 1..256 chars)
+    //     - reason: string (optional, 0..300 chars)
+    //     - createdAt: timestamp (required, recent)
+    //
+    // ===============================================================
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == request.auth.uid;
+    }
+
+    function uidNotModified(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == resource.data[field];
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestamp(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is timestamp;
+    }
+
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time + duration.value(1, 'm');
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string && val.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+    }
+
+    // ===============================================================
+    // Role & Authority Helpers (Trusted Server-Side Documents)
+    // ===============================================================
+
+    function isAdmin(storeId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/stores/$(storeId)/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/stores/$(storeId)/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isActiveDevice(storeId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/stores/$(storeId)/devices/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/stores/$(storeId)/devices/$(request.auth.uid)).data.active == true;
+    }
+
+    function getDeviceTableId(storeId) {
+      return get(/databases/$(database)/documents/stores/$(storeId)/devices/$(request.auth.uid)).data.tableId;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidSettings(data) {
+      return hasOnlyAllowedFields([
+          'name', 'logoImageId', 'openingTime', 'closingTime',
+          'orderEnabled', 'soundEnabled', 'timezone'
+        ]) &&
+        hasRequiredFields([
+          'name', 'openingTime', 'closingTime',
+          'orderEnabled', 'soundEnabled', 'timezone'
+        ]) &&
+        validStringLength('name', 1, 60) &&
+        isValidOptionalString('logoImageId', 0, 128) &&
+        isValidTimeHHMM(data.openingTime) &&
+        isValidTimeHHMM(data.closingTime) &&
+        data.orderEnabled is bool &&
+        data.soundEnabled is bool &&
+        data.timezone == 'Asia/Seoul';
+    }
+
+    function isValidDevice(data) {
+      return hasOnlyAllowedFields(['tableId', 'active', 'updatedAt']) &&
+        hasRequiredFields(['tableId', 'active', 'updatedAt']) &&
+        validStringLength('tableId', 1, 64) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTable(data) {
+      return hasOnlyAllowedFields(['number', 'active', 'currentSessionId', 'updatedAt']) &&
+        hasRequiredFields(['number', 'active', 'currentSessionId', 'updatedAt']) &&
+        validStringLength('number', 1, 20) &&
+        data.active is bool &&
+        validStringLength('currentSessionId', 0, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTableNumber(data) {
+      return hasOnlyAllowedFields(['tableId']) &&
+        hasRequiredFields(['tableId']) &&
+        validStringLength('tableId', 1, 64);
+    }
+
+    function isValidSession(data) {
+      return hasOnlyAllowedFields(['tableId', 'status', 'openedAt', 'closedAt', 'revision']) &&
+        hasRequiredFields(['tableId', 'status', 'openedAt', 'revision']) &&
+        validStringLength('tableId', 1, 64) &&
+        data.status in ['open', 'closed'] &&
+        data.openedAt is timestamp &&
+        isValidOptionalTimestamp('closedAt') &&
+        (data.status != 'closed' || ('closedAt' in data && data.closedAt is timestamp)) &&
+        data.revision is int && data.revision >= 0;
+    }
+
+    function isValidAdminSessionUpdate() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      return areImmutableFieldsUnchanged(['tableId', 'openedAt']) &&
+        ((prev == 'open' && next in ['open', 'closed']) ||
+         (prev == 'closed' && next == 'closed'));
+    }
+
+    function isValidDeviceSessionRevisionUpdate(storeId) {
+      return resource.data.status == 'open' &&
+        resource.data.tableId == getDeviceTableId(storeId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision']) &&
+        request.resource.data.revision is int &&
+        request.resource.data.revision == resource.data.revision + 1;
+    }
+
+    function isValidCategory(data) {
+      return hasOnlyAllowedFields(['name', 'sortOrder', 'active']) &&
+        hasRequiredFields(['name', 'sortOrder', 'active']) &&
+        validStringLength('name', 1, 40) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.active is bool;
+    }
+
+    function isValidMenu(data) {
+      return hasOnlyAllowedFields([
+          'categoryId', 'name', 'description', 'basePrice', 'imageId',
+          'active', 'soldOut', 'optionGroups', 'version', 'sortOrder'
+        ]) &&
+        hasRequiredFields([
+          'categoryId', 'name', 'basePrice', 'active', 'soldOut',
+          'optionGroups', 'version', 'sortOrder'
+        ]) &&
+        validStringLength('categoryId', 1, 64) &&
+        validStringLength('name', 1, 60) &&
+        isValidOptionalString('description', 0, 300) &&
+        data.basePrice is int && data.basePrice >= 0 && data.basePrice <= 10000000 &&
+        isValidOptionalString('imageId', 0, 128) &&
+        data.active is bool &&
+        data.soldOut is bool &&
+        ((data.optionGroups is list && data.optionGroups.size() <= 4) ||
+         (data.optionGroups is map && data.optionGroups.size() <= 4)) &&
+        data.version is int && data.version >= 1 &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000;
+    }
+
+    function isValidImage(data) {
+      return hasOnlyAllowedFields([
+          'mimeType', 'dataBase64', 'byteSize', 'driveFileId', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['mimeType', 'dataBase64', 'byteSize', 'updatedAt']) &&
+        data.mimeType in ['image/webp', 'image/jpeg', 'image/png', 'image/svg+xml'] &&
+        validStringLength('dataBase64', 1, 150000) &&
+        data.byteSize is int && data.byteSize > 0 && data.byteSize <= 102400 &&
+        isValidOptionalString('driveFileId', 0, 256) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return hasOnlyAllowedFields([
+          'deviceUid', 'tableId', 'createdAt', 'status', 'paymentStatus',
+          'paidAt', 'cancelledAt', 'cancelReason', 'lineCount', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'deviceUid', 'tableId', 'createdAt', 'status',
+          'paymentStatus', 'lineCount', 'updatedAt'
+        ]) &&
+        validStringLength('deviceUid', 1, 128) &&
+        validStringLength('tableId', 1, 64) &&
+        data.createdAt is timestamp &&
+        data.status in ['received', 'preparing', 'ready', 'cancelled'] &&
+        data.paymentStatus in ['unpaid', 'paid', 'refunded'] &&
+        isValidOptionalTimestamp('paidAt') &&
+        isValidOptionalTimestamp('cancelledAt') &&
+        isValidOptionalString('cancelReason', 0, 200) &&
+        data.lineCount is int && data.lineCount >= 1 && data.lineCount <= 5 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminOrderUpdate() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+      let prevPay = resource.data.paymentStatus;
+      let nextPay = request.resource.data.paymentStatus;
+
+      let validStatusTransition =
+        (nextStatus == prevStatus) ||
+        (prevStatus == 'received' && nextStatus in ['preparing', 'ready', 'cancelled']) ||
+        (prevStatus == 'preparing' && nextStatus in ['ready', 'cancelled']) ||
+        (prevStatus == 'ready' && nextStatus == 'cancelled');
+
+      let validPaymentTransition =
+        (nextPay == prevPay) ||
+        (prevPay == 'unpaid' && nextPay == 'paid') ||
+        (prevPay == 'paid' && nextPay == 'refunded');
+
+      return areImmutableFieldsUnchanged(['deviceUid', 'tableId', 'createdAt', 'lineCount']) &&
+        validStatusTransition &&
+        validPaymentTransition &&
+        (nextPay != 'paid' || ('paidAt' in request.resource.data && request.resource.data.paidAt is timestamp)) &&
+        (nextStatus != 'cancelled' || ('cancelledAt' in request.resource.data && request.resource.data.cancelledAt is timestamp));
+    }
+
+    function isValidDeviceOrderCreate(storeId, sid) {
+      let sessionRef = /databases/$(database)/documents/stores/$(storeId)/sessions/$(sid);
+      let sessionDoc = get(sessionRef);
+      let sessionAfter = getAfter(sessionRef);
+      let data = request.resource.data;
+
+      return data.status == 'received' &&
+        data.paymentStatus == 'unpaid' &&
+        data.deviceUid == request.auth.uid &&
+        data.tableId == getDeviceTableId(storeId) &&
+        !('paidAt' in data) &&
+        !('cancelledAt' in data) &&
+        !('cancelReason' in data) &&
+        isRecent(data.createdAt) &&
+        isRecent(data.updatedAt) &&
+        sessionDoc != null &&
+        sessionDoc.data.status == 'open' &&
+        sessionDoc.data.tableId == data.tableId &&
+        sessionAfter != null &&
+        sessionAfter.data.revision == sessionDoc.data.revision + 1;
+    }
+
+    function isValidOrderItem(data) {
+      return hasOnlyAllowedFields([
+          'menuId', 'menuVersion', 'nameSnapshot', 'basePrice',
+          'optionSnapshot', 'optionExtra', 'quantity', 'lineTotal', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'menuId', 'menuVersion', 'nameSnapshot', 'basePrice',
+          'optionSnapshot', 'optionExtra', 'quantity', 'lineTotal', 'createdAt'
+        ]) &&
+        validStringLength('menuId', 1, 64) &&
+        data.menuVersion is int && data.menuVersion >= 1 &&
+        validStringLength('nameSnapshot', 1, 60) &&
+        data.basePrice is int && data.basePrice >= 0 && data.basePrice <= 10000000 &&
+        data.optionSnapshot is map && data.optionSnapshot.size() <= 4 &&
+        data.optionExtra is int && data.optionExtra >= 0 && data.optionExtra <= 1000000 &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 20 &&
+        data.lineTotal is int && data.lineTotal >= 0 && data.lineTotal <= 220000000 &&
+        data.lineTotal == (data.basePrice + data.optionExtra) * data.quantity &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDeviceOrderItemCreate(storeId, sid, oid) {
+      let data = request.resource.data;
+      let menuRef = /databases/$(database)/documents/stores/$(storeId)/menus/$(data.menuId);
+      let menuDoc = get(menuRef);
+      let orderAfter = getAfter(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid)/orders/$(oid));
+      let sessionDoc = get(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid));
+
+      return isRecent(data.createdAt) &&
+        sessionDoc != null &&
+        sessionDoc.data.status == 'open' &&
+        sessionDoc.data.tableId == getDeviceTableId(storeId) &&
+        orderAfter != null &&
+        orderAfter.data.deviceUid == request.auth.uid &&
+        orderAfter.data.tableId == sessionDoc.data.tableId &&
+        orderAfter.data.status == 'received' &&
+        orderAfter.data.paymentStatus == 'unpaid' &&
+        menuDoc != null &&
+        menuDoc.data.active == true &&
+        menuDoc.data.soldOut == false &&
+        data.menuVersion == menuDoc.data.version &&
+        data.nameSnapshot == menuDoc.data.name &&
+        data.basePrice == menuDoc.data.basePrice;
+    }
+
+    function isValidAudit(data) {
+      return hasOnlyAllowedFields(['actorUid', 'action', 'targetPath', 'reason', 'createdAt']) &&
+        hasRequiredFields(['actorUid', 'action', 'targetPath', 'createdAt']) &&
+        validStringLength('actorUid', 1, 128) &&
+        data.actorUid == request.auth.uid &&
+        validStringLength('action', 1, 64) &&
+        validStringLength('targetPath', 1, 256) &&
+        isValidOptionalString('reason', 0, 300) &&
+        isRecent(data.createdAt);
+    }
+
+    // ===============================================================
+    // Store-Scoped Collection Rules
+    // ===============================================================
+
+    match /stores/{storeId} {
+
+      // Settings: admins manage; active devices read
+      match /settings/{settingId} {
+        allow read: if settingId == 'main' && (isAdmin(storeId) || isActiveDevice(storeId));
+        allow create, update: if settingId == 'main' && isAdmin(storeId) && isValidSettings(request.resource.data);
+        allow delete: if settingId == 'main' && isAdmin(storeId);
+      }
+
+      // Admins: users may read only their own admin record; no client writes
+      match /admins/{uid} {
+        allow get: if isOwner(uid);
+        allow list: if false;
+        allow create, update, delete: if false;
+      }
+
+      // Devices: admins manage all; devices may read only their own pairing record
+      match /devices/{uid} {
+        allow get: if isAdmin(storeId) || isOwner(uid);
+        allow list: if isAdmin(storeId);
+        allow create, update: if isAdmin(storeId) && isValidDevice(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Tables: admins manage all; active devices may get only their assigned table
+      match /tables/{tableId} {
+        allow get: if isAdmin(storeId) || (isActiveDevice(storeId) && getDeviceTableId(storeId) == tableId);
+        allow list: if isAdmin(storeId);
+        allow create, update: if isAdmin(storeId) && isValidTable(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Table Number uniqueness index: admin only
+      match /tableNumbers/{number} {
+        allow read: if isAdmin(storeId);
+        allow create, update: if isAdmin(storeId) && isValidTableNumber(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Sessions: admins full access; active devices read open session for their table
+      // and increment revision by +1 when submitting an order batch
+      match /sessions/{sid} {
+        allow read: if isAdmin(storeId) ||
+          (isActiveDevice(storeId) &&
+           resource.data.status == 'open' &&
+           resource.data.tableId == getDeviceTableId(storeId));
+        allow create: if isAdmin(storeId) &&
+          isValidSession(request.resource.data) &&
+          request.resource.data.status == 'open';
+        allow update: if isValidSession(request.resource.data) && (
+          (isAdmin(storeId) && isValidAdminSessionUpdate()) ||
+          (isActiveDevice(storeId) && isValidDeviceSessionRevisionUpdate(storeId))
+        );
+        allow delete: if isAdmin(storeId);
+
+        // Orders under a session
+        match /orders/{oid} {
+          allow read: if isAdmin(storeId) || (
+            isActiveDevice(storeId) &&
+            get(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid)).data.status == 'open' &&
+            get(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid)).data.tableId == getDeviceTableId(storeId)
+          );
+          allow create: if isValidOrder(request.resource.data) && (
+            isAdmin(storeId) ||
+            (isActiveDevice(storeId) && isValidDeviceOrderCreate(storeId, sid))
+          );
+          allow update: if isAdmin(storeId) &&
+            isValidOrder(request.resource.data) &&
+            isValidAdminOrderUpdate();
+          allow delete: if isAdmin(storeId);
+
+          // Order line items
+          match /items/{itemId} {
+            allow read: if isAdmin(storeId) || (
+              isActiveDevice(storeId) &&
+              get(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid)).data.status == 'open' &&
+              get(/databases/$(database)/documents/stores/$(storeId)/sessions/$(sid)).data.tableId == getDeviceTableId(storeId)
+            );
+            allow create: if isValidOrderItem(request.resource.data) && (
+              isAdmin(storeId) ||
+              (isActiveDevice(storeId) && isValidDeviceOrderItemCreate(storeId, sid, oid))
+            );
+            allow update: if isAdmin(storeId) &&
+              isValidOrderItem(request.resource.data) &&
+              areImmutableFieldsUnchanged([
+                'menuId', 'menuVersion', 'nameSnapshot', 'basePrice',
+                'optionSnapshot', 'optionExtra', 'quantity', 'lineTotal', 'createdAt'
+              ]);
+            allow delete: if isAdmin(storeId);
+          }
+        }
+      }
+
+      // Categories: admins manage; active devices read
+      match /categories/{id} {
+        allow read: if isAdmin(storeId) || isActiveDevice(storeId);
+        allow create, update: if isAdmin(storeId) && isValidCategory(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Menus: admins manage; active devices read
+      match /menus/{id} {
+        allow read: if isAdmin(storeId) || isActiveDevice(storeId);
+        allow create, update: if isAdmin(storeId) && isValidMenu(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Images: admins manage; active devices read
+      match /images/{id} {
+        allow read: if isAdmin(storeId) || isActiveDevice(storeId);
+        allow create, update: if isAdmin(storeId) && isValidImage(request.resource.data);
+        allow delete: if isAdmin(storeId);
+      }
+
+      // Audit logs: admins read & append-only create; no updates or deletes
+      match /audit/{id} {
+        allow read: if isAdmin(storeId);
+        allow create: if isAdmin(storeId) && isValidAudit(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

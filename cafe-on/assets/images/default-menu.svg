@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="CAFE ON 기본 메뉴 이미지">
+  <rect width="400" height="300" fill="#E8D8C3" />
+  <circle cx="200" cy="145" r="74" fill="#FAF6EF" />
+  <path d="M150 120 h100 v42 a42 42 0 0 1 -42 42 h-16 a42 42 0 0 1 -42 -42 z" fill="#6B4532" />
+  <path d="M250 130 h14 a16 16 0 0 1 0 32 h-14" fill="none" stroke="#6B4532" stroke-width="10" stroke-linecap="round" />
+  <path d="M180 96 c0 -12 10 -14 10 -24" fill="none" stroke="#304D3C" stroke-width="6" stroke-linecap="round" />
+  <path d="M210 96 c0 -12 10 -14 10 -24" fill="none" stroke="#304D3C" stroke-width="6" stroke-linecap="round" />
+  <text x="200" y="255" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="700" fill="#6B4532">CAFE ON</text>
+</svg>
