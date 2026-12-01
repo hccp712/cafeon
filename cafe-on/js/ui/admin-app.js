@@ -1,4 +1,4 @@
-import { IS_DEMO_MODE, IS_DRIVE_MODE, callDriveBridge } from '../config/firebase-config.js';
+import { IS_DEMO_MODE, STORE_ID, createInitialDemoDb, getFirebaseClients } from '../config/firebase-config.js';
 import {
   subscribeAdminAuth,
   loginAdminWithEmail,
@@ -42,7 +42,7 @@ import {
   formatOptionsText,
   toKSTDateKey
 } from '../utils/format.js';
-import { buildCsvContent, downloadCsv } from '../utils/csv.js';
+import { downloadCsv } from '../utils/csv.js';
 
 const state = {
   user: null,
@@ -88,11 +88,11 @@ const dom = {
   btnAddTable: document.getElementById('btn-add-table'),
   btnBindDevice: document.getElementById('btn-bind-device'),
   adminMenuList: document.getElementById('admin-menu-list'),
+  btnSeedInitial: document.getElementById('btn-seed-initial'),
   btnAddMenu: document.getElementById('btn-add-menu'),
   reportStart: document.getElementById('report-start'),
   reportEnd: document.getElementById('report-end'),
   btnRunReport: document.getElementById('btn-run-report'),
-  btnSaveDriveReport: document.getElementById('btn-save-drive-report'),
   btnExportCsv: document.getElementById('btn-export-csv'),
   reportsKpi: document.getElementById('reports-kpi'),
   reportsTopMenus: document.getElementById('reports-top-menus'),
@@ -574,28 +574,37 @@ function bindEvents() {
     });
   });
 
-  dom.btnAddMenu.addEventListener('click', () => openMenuModal(null));
-  dom.btnRunReport.addEventListener('click', runReport);
-  dom.btnSaveDriveReport.addEventListener('click', async () => {
-    if (!state.lastReport || state.lastReport.orders.length === 0) {
-      showToast('저장할 주문 기록이 없습니다.', 'warning');
-      return;
-    }
-    if (!IS_DRIVE_MODE) {
-      showToast('Google Drive 연동(GAS_WEBAPP_URL) 설정 후 사용할 수 있습니다. CSV 내보내기를 이용해 주세요.', 'warning', 4500);
-      return;
-    }
+  dom.btnSeedInitial.addEventListener('click', async () => {
+    if (!window.confirm('초기 테이블 10개(01~10), 카테고리 4개, 메뉴 20종을 Firestore에 생성할까요?')) return;
     try {
-      const { headers, rows } = buildReportCsvRows(state.lastReport.orders);
-      const csvText = buildCsvContent(headers, rows);
-      const fileName = `cafeon-sales-${dom.reportStart.value || toKSTDateKey()}_${dom.reportEnd.value || toKSTDateKey()}.csv`;
-      await callDriveBridge('saveReport', { fileName, content: csvText });
-      showToast(`Google Drive(Cafe_on/reports/${fileName})에 저장되었습니다.`, 'success', 4500);
+      const seed = createInitialDemoDb();
+      const { db, fsMod } = await getFirebaseClients();
+      const batch = fsMod.writeBatch(db);
+      const now = fsMod.serverTimestamp();
+
+      batch.set(fsMod.doc(db, `stores/${STORE_ID}/settings/main`), seed.settings, { merge: true });
+      for (const [id, cat] of Object.entries(seed.categories)) {
+        batch.set(fsMod.doc(db, `stores/${STORE_ID}/categories/${id}`), cat, { merge: true });
+      }
+      for (const [id, menu] of Object.entries(seed.menus)) {
+        batch.set(fsMod.doc(db, `stores/${STORE_ID}/menus/${id}`), menu, { merge: true });
+      }
+      for (const [id, tbl] of Object.entries(seed.tables)) {
+        batch.set(fsMod.doc(db, `stores/${STORE_ID}/tables/${id}`), { ...tbl, updatedAt: now }, { merge: true });
+        batch.set(fsMod.doc(db, `stores/${STORE_ID}/tableNumbers/${tbl.number}`), { tableId: id }, { merge: true });
+      }
+      for (const [id, sess] of Object.entries(seed.sessions)) {
+        batch.set(fsMod.doc(db, `stores/${STORE_ID}/sessions/${id}`), { ...sess, openedAt: now }, { merge: true });
+      }
+      await batch.commit();
+      showToast('초기 데이터(테이블 10개 · 메뉴 20종)가 생성되었습니다!', 'success', 4500);
     } catch (err) {
-      showToast(err.message || 'Drive 저장 실패', 'error');
+      showToast(err.message || '초기 데이터 생성 실패', 'error', 5000);
     }
   });
 
+  dom.btnAddMenu.addEventListener('click', () => openMenuModal(null));
+  dom.btnRunReport.addEventListener('click', runReport);
   dom.btnExportCsv.addEventListener('click', () => {
     if (!state.lastReport || state.lastReport.orders.length === 0) {
       showToast('내보낼 주문 기록이 없습니다.', 'warning');
@@ -698,7 +707,7 @@ function init() {
       dom.viewLogin.classList.remove('hidden');
       dom.adminShell.classList.add('hidden');
       if (user?.unauthorized) {
-        dom.loginError.textContent = '등록된 관리자 계정이 아닙니다. 권한을 확인해 주세요.';
+        dom.loginError.textContent = `등록된 관리자 계정이 아닙니다. Firestore의 stores/${STORE_ID}/admins/${user.uid} 문서(active: true)를 먼저 추가해 주세요.`;
         dom.loginError.classList.remove('hidden');
       }
       return;

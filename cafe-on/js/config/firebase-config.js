@@ -1,14 +1,9 @@
 /**
- * CAFE ON Backend Configuration
- * Supports Google Drive ("My Drive/Cafe_on") via Apps Script Web App Bridge,
- * with automatic Local Demo Mode fallback when GAS_WEBAPP_URL is not yet configured.
+ * Firebase configuration & pinned Modular SDK v11.0.2 loader (Spark free tier).
  */
 
 export const STORE_ID = 'default-store';
 export const FIREBASE_SDK_VERSION = '11.0.2';
-
-// Paste your deployed Google Apps Script Web App URL here (e.g. "https://script.google.com/macros/s/.../exec")
-export const GAS_WEBAPP_URL = '';
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyCdekl9_2TPlww1yZKQjbQlLe6QfSXbvvI',
@@ -19,14 +14,9 @@ export const firebaseConfig = {
   appId: '1:593740239871:web:499155f6b4c7d77b13cdca'
 };
 
-export const IS_DRIVE_MODE = Boolean(GAS_WEBAPP_URL && GAS_WEBAPP_URL.startsWith('https://'));
-// Use Demo/Drive shared JSON store whenever Drive mode is active or Firestore is disabled
-export const IS_DEMO_MODE = true;
+export const IS_DEMO_MODE = !firebaseConfig.apiKey || firebaseConfig.apiKey === 'YOUR_API_KEY';
+export const IS_DRIVE_MODE = false;
 
-const DEMO_STORAGE_KEY = 'cafeon_demo_db_v1';
-const DEMO_CHANNEL_NAME = 'cafeon_demo_sync_v1';
-
-// Standard Drink Option Groups (PRD B3)
 const DRINK_OPTION_GROUPS = [
   {
     id: 'temp',
@@ -153,15 +143,6 @@ export function createInitialDemoDb() {
     };
   });
 
-  const devices = {
-    demo_device_uid: {
-      uid: 'demo_device_uid',
-      tableId: 'table_01',
-      active: true,
-      updatedAt: nowIso
-    }
-  };
-
   return {
     settings: {
       name: '카페온 (CAFE ON)',
@@ -172,121 +153,37 @@ export function createInitialDemoDb() {
       soundEnabled: true,
       timezone: 'Asia/Seoul'
     },
-    devices,
     tables,
     tableNumbers,
     sessions,
     categories,
-    menus,
-    images: {},
-    orders: {},
-    audit: []
+    menus
   };
 }
 
-// Drive / Local Sync State
-let cachedDriveDb = null;
-let drivePollTimer = null;
-const demoListeners = new Set();
-let broadcastChannel = null;
+// Local Demo fallback stubs (only used if apiKey is placeholder)
+export function getDemoDb() { return createInitialDemoDb(); }
+export function saveDemoDb() {}
+export function subscribeDemoDb() { return () => {}; }
+export async function callDriveBridge() { return null; }
 
-if (typeof BroadcastChannel !== 'undefined') {
-  broadcastChannel = new BroadcastChannel(DEMO_CHANNEL_NAME);
-  broadcastChannel.onmessage = () => {
-    for (const fn of demoListeners) fn(getDemoDb());
-  };
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === DEMO_STORAGE_KEY) {
-      for (const fn of demoListeners) fn(getDemoDb());
-    }
-  });
-}
+let firebaseBundlePromise = null;
 
-export async function callDriveBridge(action, payload = null) {
-  if (!IS_DRIVE_MODE) return null;
-  if (!payload) {
-    const res = await fetch(`${GAS_WEBAPP_URL}?action=${encodeURIComponent(action)}`, { cache: 'no-store' });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Google Drive 연동 오류');
-    return data;
-  }
-  const res = await fetch(GAS_WEBAPP_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, ...payload })
-  });
-  const data = await res.json();
-  if (!data.ok) throw new Error(data.error || 'Google Drive 저장 오류');
-  return data;
-}
-
-async function refreshDriveDb() {
-  if (!IS_DRIVE_MODE) return;
-  try {
-    const res = await callDriveBridge('getState');
-    if (res?.db) {
-      cachedDriveDb = res.db;
-      for (const fn of demoListeners) fn(cachedDriveDb);
-    }
-  } catch {
-    // Keep last cached DB on transient network errors
-  }
-}
-
-export function getDemoDb() {
-  if (IS_DRIVE_MODE && cachedDriveDb) {
-    return cachedDriveDb;
-  }
-  try {
-    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  const initial = createInitialDemoDb();
-  if (!IS_DRIVE_MODE) saveDemoDb(initial, false);
-  return initial;
-}
-
-export function saveDemoDb(db, notify = true) {
-  if (IS_DRIVE_MODE) {
-    cachedDriveDb = db;
-    callDriveBridge('saveDb', { db }).catch(() => {});
-    if (notify) {
-      for (const fn of demoListeners) fn(db);
-    }
-    return;
-  }
-  localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
-  if (notify) {
-    if (broadcastChannel) broadcastChannel.postMessage({ updatedAt: Date.now() });
-    for (const fn of demoListeners) fn(db);
-  }
-}
-
-export function subscribeDemoDb(fn) {
-  demoListeners.add(fn);
-  if (IS_DRIVE_MODE) {
-    if (cachedDriveDb) fn(cachedDriveDb);
-    refreshDriveDb();
-    if (!drivePollTimer) {
-      drivePollTimer = setInterval(refreshDriveDb, 4000);
-    }
-  } else {
-    fn(getDemoDb());
-  }
-  return () => {
-    demoListeners.delete(fn);
-    if (demoListeners.size === 0 && drivePollTimer) {
-      clearInterval(drivePollTimer);
-      drivePollTimer = null;
-    }
-  };
-}
-
-// Legacy Firebase Client stub (unused when IS_DEMO_MODE / Drive mode is active)
 export async function getFirebaseClients() {
-  return null;
+  if (IS_DEMO_MODE) return null;
+  if (!firebaseBundlePromise) {
+    firebaseBundlePromise = (async () => {
+      const base = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(`${base}/firebase-app.js`),
+        import(`${base}/firebase-auth.js`),
+        import(`${base}/firebase-firestore.js`)
+      ]);
+      const app = appMod.initializeApp(firebaseConfig);
+      const auth = authMod.getAuth(app);
+      const db = fsMod.getFirestore(app);
+      return { app, auth, db, authMod, fsMod };
+    })();
+  }
+  return firebaseBundlePromise;
 }

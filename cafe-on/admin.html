@@ -97,7 +97,10 @@
       <section id="view-menu" class="admin-section hidden">
         <div class="admin-topbar">
           <h1 class="admin-page-title">메뉴 및 품절 관리</h1>
-          <button type="button" id="btn-add-menu" class="btn btn-primary">+ 새 메뉴 추가</button>
+          <div class="toolbar-group">
+            <button type="button" id="btn-seed-initial" class="btn btn-outline">초기 데이터(테이블 10·메뉴 20) 생성</button>
+            <button type="button" id="btn-add-menu" class="btn btn-primary">+ 새 메뉴 추가</button>
+          </div>
         </div>
         <div id="admin-menu-list" class="admin-table-wrap"></div>
       </section>
@@ -106,10 +109,7 @@
       <section id="view-reports" class="admin-section hidden">
         <div class="admin-topbar">
           <h1 class="admin-page-title">매출 기록 및 통계</h1>
-          <div class="toolbar-group">
-            <button type="button" id="btn-save-drive-report" class="btn btn-outline">Drive(Cafe_on/reports) 저장</button>
-            <button type="button" id="btn-export-csv" class="btn btn-primary">CSV 내보내기</button>
-          </div>
+          <button type="button" id="btn-export-csv" class="btn btn-primary">CSV 내보내기</button>
         </div>
         <div class="card" style="padding: var(--space-4); margin-bottom: var(--space-4);">
           <div class="toolbar">
