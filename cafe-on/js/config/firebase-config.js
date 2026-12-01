@@ -9,12 +9,12 @@ export const STORE_ID = 'default-store';
 export const FIREBASE_SDK_VERSION = '11.0.2';
 
 export const firebaseConfig = {
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
-  messagingSenderId: 'YOUR_SENDER_ID',
-  appId: 'YOUR_APP_ID'
+  apiKey: 'AIzaSyCdekl9_2TPlww1yZKQjbQlLe6QfSXbvvI',
+  authDomain: 'cafeon-smart-order.firebaseapp.com',
+  projectId: 'cafeon-smart-order',
+  storageBucket: 'cafeon-smart-order.firebasestorage.app',
+  messagingSenderId: '593740239871',
+  appId: '1:593740239871:web:499155f6b4c7d77b13cdca'
 };
 
 export const IS_DEMO_MODE = !firebaseConfig.apiKey || firebaseConfig.apiKey === 'YOUR_API_KEY';
