@@ -291,6 +291,21 @@ function renderTables() {
             type: 'button',
             className: 'btn btn-primary btn-sm',
             disabled: !tbl.active,
+            text: '주문 테스트 열기',
+            onClick: async () => {
+              try {
+                await bindDeviceToTable(state.user.uid, tbl.id, true);
+                window.open('./index.html', '_blank', 'noopener');
+                showToast(`현재 PC 브라우저를 테이블 ${tbl.number}에 연결했습니다.`, 'success');
+              } catch (e) {
+                showToast(e.message, 'error');
+              }
+            }
+          }),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-outline btn-sm',
+            disabled: !tbl.active,
             text: '테이블 초기화',
             onClick: async () => {
               if (!window.confirm(`테이블 ${tbl.number} 세션을 종료하고 새 세션을 시작할까요?`)) return;
