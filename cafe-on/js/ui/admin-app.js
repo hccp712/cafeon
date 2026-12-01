@@ -1,4 +1,4 @@
-import { IS_DEMO_MODE } from '../config/firebase-config.js';
+import { IS_DEMO_MODE, IS_DRIVE_MODE, callDriveBridge } from '../config/firebase-config.js';
 import {
   subscribeAdminAuth,
   loginAdminWithEmail,
@@ -42,7 +42,7 @@ import {
   formatOptionsText,
   toKSTDateKey
 } from '../utils/format.js';
-import { downloadCsv } from '../utils/csv.js';
+import { buildCsvContent, downloadCsv } from '../utils/csv.js';
 
 const state = {
   user: null,
@@ -92,6 +92,7 @@ const dom = {
   reportStart: document.getElementById('report-start'),
   reportEnd: document.getElementById('report-end'),
   btnRunReport: document.getElementById('btn-run-report'),
+  btnSaveDriveReport: document.getElementById('btn-save-drive-report'),
   btnExportCsv: document.getElementById('btn-export-csv'),
   reportsKpi: document.getElementById('reports-kpi'),
   reportsTopMenus: document.getElementById('reports-top-menus'),
@@ -575,6 +576,26 @@ function bindEvents() {
 
   dom.btnAddMenu.addEventListener('click', () => openMenuModal(null));
   dom.btnRunReport.addEventListener('click', runReport);
+  dom.btnSaveDriveReport.addEventListener('click', async () => {
+    if (!state.lastReport || state.lastReport.orders.length === 0) {
+      showToast('저장할 주문 기록이 없습니다.', 'warning');
+      return;
+    }
+    if (!IS_DRIVE_MODE) {
+      showToast('Google Drive 연동(GAS_WEBAPP_URL) 설정 후 사용할 수 있습니다. CSV 내보내기를 이용해 주세요.', 'warning', 4500);
+      return;
+    }
+    try {
+      const { headers, rows } = buildReportCsvRows(state.lastReport.orders);
+      const csvText = buildCsvContent(headers, rows);
+      const fileName = `cafeon-sales-${dom.reportStart.value || toKSTDateKey()}_${dom.reportEnd.value || toKSTDateKey()}.csv`;
+      await callDriveBridge('saveReport', { fileName, content: csvText });
+      showToast(`Google Drive(Cafe_on/reports/${fileName})에 저장되었습니다.`, 'success', 4500);
+    } catch (err) {
+      showToast(err.message || 'Drive 저장 실패', 'error');
+    }
+  });
+
   dom.btnExportCsv.addEventListener('click', () => {
     if (!state.lastReport || state.lastReport.orders.length === 0) {
       showToast('내보낼 주문 기록이 없습니다.', 'warning');

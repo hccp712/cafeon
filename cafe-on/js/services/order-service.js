@@ -1,6 +1,8 @@
 import {
   IS_DEMO_MODE,
+  IS_DRIVE_MODE,
   STORE_ID,
+  callDriveBridge,
   getDemoDb,
   saveDemoDb,
   subscribeDemoDb,
@@ -87,6 +89,11 @@ export async function placeOrder({ orderId, sessionId, tableId, deviceUid, cartI
       totalAmount,
       items: validatedItems
     };
+    if (IS_DRIVE_MODE) {
+      const res = await callDriveBridge('placeOrder', { order: orderDoc });
+      db.orders[orderId] = res.order || orderDoc;
+      return db.orders[orderId];
+    }
     db.orders[orderId] = orderDoc;
     saveDemoDb(db);
     return orderDoc;

@@ -1,6 +1,8 @@
 import {
   IS_DEMO_MODE,
+  IS_DRIVE_MODE,
   STORE_ID,
+  callDriveBridge,
   getDemoDb,
   saveDemoDb,
   subscribeDemoDb,
@@ -137,7 +139,21 @@ export async function saveMenu(menuInput, imageFile = null) {
   if (IS_DEMO_MODE) {
     const db = getDemoDb();
     if (uploadedImage) {
-      db.images[imageId] = { ...uploadedImage, updatedAt: new Date().toISOString() };
+      if (IS_DRIVE_MODE) {
+        const res = await callDriveBridge('uploadImage', {
+          dataBase64: uploadedImage.dataBase64,
+          fileName: `menu_${menuId}_${Date.now()}`
+        });
+        db.images[imageId] = {
+          mimeType: uploadedImage.mimeType,
+          dataBase64: res.url,
+          driveFileId: res.fileId,
+          byteSize: uploadedImage.byteSize,
+          updatedAt: new Date().toISOString()
+        };
+      } else {
+        db.images[imageId] = { ...uploadedImage, updatedAt: new Date().toISOString() };
+      }
     }
     const prev = db.menus[menuId];
     const nextVersion = isNew ? 1 : (prev?.version || 1) + 1;
